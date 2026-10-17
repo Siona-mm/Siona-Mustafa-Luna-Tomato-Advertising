@@ -1,99 +1,88 @@
-# Luna Tomato Advertising: problem notes
+# Luna Tomato Advertising: problem notes (v2, checked against the UDP source)
 
-Written to understand the problem before designing anything. Facts taken from the challenge statement are marked **[stated]**. Things worked out from those facts are marked **[derived]**. Things that cannot be known without reading the UDP source or data are marked **[verify]**.
+Tags: **[code]** = read directly in `lta_udp.py`. **[derived]** = worked out from the code or data. **[verify]** = still to be tested.
 
 ---
 
-## 1. The problem in plain words
+## 1. The model in plain words
 
-Spacecraft passing in front of the Moon (seen from Earth) dim it briefly. Each pass is one fixed-size blip. The goal is to arrange blips in time so the on/off pattern spells a Morse message ("Tomatoes for sale"), using as few spacecraft as possible while the pattern stays close to the target (MSE <= 0.05).
+Each spacecraft is a **metronome**, not a single blip. It produces a **repeating train of boxes**:
+- every box is 1 "unit" wide (one width = 0.1036 days = about 10 samples) [code]
+- the spacing between boxes is the orbit's period (period = 1 / occultation frequency) [code]
+- the **phase** slides the whole train sideways, so its boxes can start at any offset [code]
 
-You do not control the blip shape. You control **which orbits are used, how many events each gives, and the phase of each event**.
+The signal is the sum of all trains, **clipped to [0, 1]** [code]. Two boxes on the same spot add nothing. Every amplitude is forced to 1 [code]. Score: `num_selected = sum(sel)`, which counts **spacecraft**, not boxes [code].
 
-## 2. What goes in and what comes out
+## 2. What the solution vector means
 
-**Input [stated]**
-- A message, which becomes a target signal on a time grid of 2710 samples.
-- Three orbit databases: DRO (188 rows), Lyapunov (291), Axial (300). Total N = 779 orbit slots.
-- Limit: at most 5 events per orbit slot.
+- `x` has 4674 entries: 779 counts `sel` (each rounded, 0..5), then 3895 phases [code].
+- A spacecraft on a **DRO** orbit gives **1 train**. A spacecraft on a **Lyapunov or Axial** orbit gives **2 trains** (frequency 1 and frequency 2) but still counts as **1** spacecraft [code].
+- Spacecraft on the same orbit each get their own phase, so one orbit can supply up to 5 differently shifted trains.
 
-**Output [stated]**: one flat vector `x`.
-
-| Part | Length | Meaning |
-|---|---|---|
-| `sel` | 779 | integer 0..5 per orbit slot: how many events that orbit is used for |
-| `phs` | 779 x 5 = 3895 | one phase in [0, 2*pi) per possible event; only the first `sel[i]` of each orbit's 5 are used |
-
-Total length = 779 + 3895 = **4674**. Orbit order is DRO, then Lyapunov, then Axial.
-
-**Score [stated]**
-1. Feasible (MSE <= 0.05) always beats infeasible.
-2. Among feasible: fewer total events (`num_selected`) wins.
-3. Among infeasible: lower MSE-based penalty wins.
-
-## 3. The target signal
-
-**Timing rules [stated]**, in units of one occultation width (0.1036 days):
-
-| Element | Length (widths) |
-|---|---|
-| dot | 2 |
-| dash | 5 |
-| gap between symbols in a letter | 2 |
-| gap between letters | 5 |
-| gap between words | 7 |
-
-Morse for the message [stated]: `- --- -- .- - --- . ... / ..-. --- .-. / ... .- .-.. .`
-
-**Numbers worked out from this [derived]**
+## 3. The target signal (numbers confirmed by replaying the UDP's own logic)
 
 | Quantity | Value |
 |---|---|
-| dots | 18 |
-| dashes | 18 |
-| "on" length | 18 x 2 + 18 x 5 = 126 widths |
-| word lengths ("Tomatoes", "for", "sale") | 116, 59, 53 widths |
-| total message length (no padding spaces) | 242 widths = about 25.07 days |
-| one synodic period | 27.8511 days = about 268.8 widths |
-| time-grid spacing | 27.8511 / 2710 = about 0.01028 days, about 10 samples per width |
+| samples | 2710 (one sample = 0.1 unit) |
+| length | 271 units = **28.07 days**, a little longer than one synodic period (27.85 days = 268.9 units) |
+| "on" runs | 36: 18 dots (2 units) and 18 dashes (5 units) |
+| "on" total | 126 units = 46.5% of the signal |
+| gaps between runs | 21 of 2 units, 12 of 5 units, 2 of 12 units (word gaps) |
+| silence at start / end | 7 units / 12 units |
 
-Consequences:
-- The message fits inside one synodic period (with or without the leading and trailing space), so no wrap-around is needed.
-- If every blip is one width wide and blips do not overlap, you need **at least about 126 events** just to cover the "on" time. That is a rough lower bound on `num_selected`, not a proven one **[verify]**.
-- Each dot is 2 blips side by side and each dash is 5. So every symbol is a short run of adjacent blips.
+Why the word gap is 12, not 7: the code adds the 5-unit letter gap after every letter and then adds the 7-unit word gap for each space, so they stack. The leading and trailing spaces of the message become the 7 units of silence at the start and the 12 at the end. The 28-day length comes from the same effect.
 
-## 4. What I'm unsure about, and one correction
+**Error budget [derived]:** the target is exactly 0/1 and so is the output, so every wrong sample costs 1. MSE <= 0.05 allows about **135 wrong samples, about 13.5 units** out of 271. A box that straddles the edge of a run costs a partial unit, so ticks should land on whole-unit boundaries.
 
-**Correction to an earlier explanation.** I described each orbit as a fixed "metronome" where you only choose one starting offset. The solution format says something different: each *event* of an orbit gets its **own phase**. So an orbit used 3 times has 3 independent phases. How much an orbit's period constrains where its events can land is therefore unclear, and the metronome picture may be too restrictive. Treat it as a hypothesis, not a fact.
+## 4. How phase and period decide where boxes land
 
-**Open questions [verify]**
-1. **What does a phase actually do?** Does it shift the event's time directly, or pick a point on the orbit that then maps to a time through the period and occultation timing?
-2. **What does an orbit's period and occultation frequency do** if every event already has its own phase? Do they limit where events land, or only matter in the full physics?
-3. **Column order in the database rows.** The format line lists `occultation_frequency, occultation_amplitude`, but the example unpacks `occ_amp, occ_freq`. One of them is swapped.
-4. **"First occultation at t=0, subsequent at t=pi."** Does this mean an orbit gives events at two fixed points per cycle, and how does that interact with `sel` up to 5?
-5. **Do overlapping blips add up or saturate?** This decides whether stacking several events on one spot is useful or wasted.
-6. **Leading and trailing spaces** in " Tomatoes for sale ": do they add silent word gaps at the ends of the signal?
-7. **Is the amplitude really identical for every orbit?** The statement says so, but the database has an amplitude column.
-8. **How is the reconstructed signal built from `x`?** (This is also what the demo's plot needs.)
+- Train 1 [code]: box centres are at `(1 - phase/2pi) * period` plus multiples of the period. Sweeping the phase from 0 to 2pi moves the train through one full period, so any offset can be reached.
+- Train 2 (Lyapunov/Axial only) [code]: the centre is `(phase + pi) * period2`. Only the fractional part of `phase + pi` matters, so train 2 wraps around about 6 times while the phase sweeps once. Reading: the second train is not simply "half a period after the first". **[verify]**
+- Both trains of a Lyapunov/Axial spacecraft come from the **same single phase**, so you cannot place them independently. Choosing train 1 fixes train 2. **[derived, verify]**
 
-Questions 1, 2, 5 and 8 decide what kind of algorithm is even sensible, so answer them first.
+Time scale: the signal runs 0..28.07 days, which is 0..6.33 in the UDP's time units; the synodic period is 2pi = 6.28 units. For the first row of each family, `1/frequency` equals the orbit period in radians (DRO 6.273, Lyapunov 7.418, Axial 3.902) [derived].
 
-## 5. Exploration checklist (no solving yet)
+## 5. What the periods mean for the design
 
-Do these in a notebook with the real UDP:
-- [ ] Print the 9 columns of a few rows from each family and settle question 3.
-- [ ] Look at the range of periods in each family (in days) and compare with the 0.1036-day width.
-- [ ] Plot the target signal and confirm the numbers in section 3.
-- [ ] Read the source of `fitness` and find where the reconstructed signal is built (questions 1, 2, 5, 8).
-- [ ] Evaluate a one-event solution (one orbit, `sel = 1`, a few different phases) and see where the blip appears in the signal. This answers question 1 empirically.
-- [ ] Evaluate the same orbit with `sel = 2`, then 5, to see how multiple events behave.
-- [ ] Check what an all-zeros solution scores (the baseline for MSE).
+| Family | Period range (days) | Ticks inside the 28-day signal |
+|---|---|---|
+| DRO | 0.51 .. 27.88 | from about 55 (shortest) down to 1 (longest) |
+| Lyapunov | 11.8 .. 32.9 | 1 to 3 per train, 2 trains per spacecraft |
+| Axial | 17.3 .. 18.2 | 1 to 2 per train, 2 trains per spacecraft |
 
-## 6. Glossary
+Consequences [derived]:
+- The shortest period (0.51 days, about 4.9 units) is longer than 1 unit, so **no single train can fill a run on its own**. A dash (5 units) needs boxes from at least 5 different trains, and a dot at least 2.
+- Short-period trains tick regularly everywhere, so most ticks land in gaps and cost error. Long-period trains give one box that can be placed freely.
+- The old "at least 126 spacecraft" bound is **wrong**. One spacecraft can supply several useful boxes (for example an Axial spacecraft has 2 trains with up to 2 ticks each). The real minimum depends on how many ticks per spacecraft can be made to land inside "on" runs and not in gaps.
 
-- **Occultation**: one spacecraft passing between Earth and Moon, dimming it.
-- **Width**: duration of one occultation window (0.1036 days). The base unit for all Morse timings.
-- **Synodic period**: the Earth-Moon cycle length, 27.8511 days.
-- **Phase**: the free parameter per event, in [0, 2*pi), that you tune.
-- **MSE**: mean squared error between reconstructed and target signal; must be <= 0.05.
-- **UDP**: the challenge's problem object (user-defined problem, pygmo terminology).
+## 6. The problem in algorithm terms
+
+Choose trains (orbit + phase) so their ticks cover the 126 "on" units while at most about 13.5 units of the signal are wrong, using as few spacecraft as possible. Each candidate train is a periodic set of boxes, so this is a covering problem where every candidate covers a pattern of slots set by its period and phase, and wrongly covered gap slots are penalised up to a budget.
+
+## 7. Questions from v1: status
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | What does phase do? | Slides the train sideways (section 4) |
+| 2 | What does the period do? | Sets the spacing between ticks |
+| 3 | Column order | Frequency columns first, then amplitude columns (header and code). DRO has 9 columns, Lyapunov and Axial have 11 |
+| 4 | "Second occultation at pi" | Implemented as above; the exact offset is odd [verify] |
+| 5 | Do overlaps add up? | They add, then clip to 1, so overlap is wasted |
+| 6 | Leading and trailing spaces | Become 7 and 12 units of silence |
+| 7 | Amplitude identical? | Yes, forced to 1 in code |
+| 8 | How is the reconstruction built? | `clip(A_matrix @ ones, 0, 1)`; `udp._build_occultation_matrix` builds `A_matrix` |
+
+## 8. Next experiments
+
+- [ ] One spacecraft on a long-period DRO: expect 1 box. Change the phase and watch it move.
+- [ ] One spacecraft on the shortest-period DRO: expect a regular train of boxes.
+- [ ] One spacecraft on a Lyapunov and on an Axial orbit: count the boxes and check that the two trains move together when the phase changes.
+- [ ] Measure MSE of the empty solution (baseline).
+
+## 9. Glossary
+
+- **Unit / width**: 0.1036 days, one box.
+- **Train**: the repeating boxes made by one spacecraft (or half of a Lyapunov/Axial spacecraft).
+- **Tick**: one box of a train.
+- **Phase**: slides a train in time; one value per spacecraft.
+- **Synodic period**: 27.85 days = 2pi in the UDP's time units.
