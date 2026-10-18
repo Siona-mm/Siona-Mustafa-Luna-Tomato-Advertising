@@ -63,3 +63,32 @@ one_spacecraft(0, 2.0)                                  # same orbit, new phase:
 one_spacecraft(int(np.argmin(udp.db_dro[:, 6])), 1.0)   # shortest-period DRO
 one_spacecraft(udp.num_dro, 1.0)                        # first Lyapunov
 one_spacecraft(udp.num_dro + udp.num_lyap, 1.0)         # first Axial
+
+
+#tash du me pa nese e levizi veq ni box (spacecraft), sa ndryshon
+
+# pa spacecrafts
+N = udp.num_orbits
+x_empty = np.zeros(N + N * udp.max_per_orbit)
+obj, num_selected, mse = udp.fitness(x_empty, postprocess=True)
+print("empty solution:", num_selected, "spacecraft, MSE =", mse)
+#me empty qishtu, MSE del gati sa gjysma, i bjen me kan gjysma e sinjalit gabim
+#pse? se gjysa is ON. Ktu empty pi lyp krejt OFF.
+#challengi ma ka lyp MSE me kan 0.05 o ma pak
+
+
+
+# tu ja ndrru fazen ni spacecrafti, sa po ndryshon rez
+best = None
+worst = None
+for phase in np.linspace(0, 2 * np.pi, 400, endpoint=False): #i caktova 400 faza
+    x = np.zeros(N + N * udp.max_per_orbit) 
+    x[0] = 1          
+    x[N] = phase     
+    _, _, mse = udp.fitness(x, postprocess=True)
+    if best is None or mse < best[1]:
+        best = (phase, mse)
+    if worst is None or mse > worst[1]:
+        worst = (phase, mse)
+print("best phase", best[0], "MSE", best[1])
+print("worst phase", worst[0], "MSE", worst[1])
