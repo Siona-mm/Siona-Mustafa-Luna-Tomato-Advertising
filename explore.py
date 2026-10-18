@@ -38,3 +38,28 @@ for name in ["db_dro", "db_lyap", "db_axial"]:
     db = getattr(udp, name)
     p = db[:, 6] / (2.0 * np.pi) * udp.synodic_period
     print(name, "period min/max (days):", p.min(), p.max())
+
+
+#po du me pa sa boxa i bon ni spacecraft per ni okulim
+#dallojne nbaze te datasetave
+#i tregon cilen orbite me perdor
+def one_spacecraft(i, phase):
+    N = udp.num_orbits
+    x = np.zeros(N + N * udp.max_per_orbit) #pe krijoj ni vektor me krejt 0. I llogarit N orbita + N * numri max i spacecrafts qe munen me kan nta
+    x[i] = 1 #dmth ne orbiten i o veq ni spacecraft
+    x[N + i * udp.max_per_orbit] = phase #e gjen fazen e spacecrafit. I bjen me kan sloti 1 ne orbiten i
+
+    sel, phs = udp._decode_chromosome(x) #funksion i UDP. E ndan x ne faza edhe counts
+    A = udp._build_occultation_matrix(sel, phs) #funksion i UDP. I shfaq ne matrice qe mem mujt mi krahasu
+    rec = np.clip(A.sum(axis=1), 0, 1)  #i kombinon kolonat qe me ta jep sinjalin e kombinum
+
+    on = rec > 0.5 #kishe a o Hana dimmed per kushtin
+    starts = np.where(np.diff(on.astype(int)) == 1)[0] + 1 #e gjen ku ja nis secili "box"
+    print(f"orbit {i}, phase {phase}: {len(starts)} boxes at days",
+        np.round(udp.t[starts], 2)[:12])
+
+one_spacecraft(0, 1.0)                                  # first DRO (long period)
+one_spacecraft(0, 2.0)                                  # same orbit, new phase: box should move
+one_spacecraft(int(np.argmin(udp.db_dro[:, 6])), 1.0)   # shortest-period DRO
+one_spacecraft(udp.num_dro, 1.0)                        # first Lyapunov
+one_spacecraft(udp.num_dro + udp.num_lyap, 1.0)         # first Axial
