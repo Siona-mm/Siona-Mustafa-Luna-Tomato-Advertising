@@ -92,3 +92,51 @@ for phase in np.linspace(0, 2 * np.pi, 400, endpoint=False): #i caktova 400 faza
         worst = (phase, mse)
 print("best phase", best[0], "MSE", best[1])
 print("worst phase", worst[0], "MSE", worst[1])
+
+
+
+
+
+target = udp.target_signal #target sinjali (mesazhi qe du me shfaq)      
+
+
+def spacecraft_signal(o, ph): #inputat orbita edhe faza
+    nd, nl = udp.num_dro, udp.num_lyap
+    if o < nd:    #me identifiku ne cilin orbite/databaze o                            
+        f = udp.frequencies_dro[o]
+        return udp._repeating_box_window(udp.t, (2*np.pi - ph)/(2*np.pi)/f, f)#i gatshem
+    if o < nd + nl:                              
+        i, F, n = o - nd, udp.frequencies_lyap, udp.num_lyap
+    else:                                       
+        i, F, n = o - nd - nl, udp.frequencies_axial, udp.num_axial
+    train1 = udp._repeating_box_window(udp.t, (2*np.pi - ph)/(2*np.pi)/F[i], F[i])
+    train2 = udp._repeating_box_window(udp.t, (ph + np.pi)/F[n + i], F[n + i])
+    return np.clip(train1 + train2, 0, 1)        
+
+
+
+x = np.zeros(N + N * udp.max_per_orbit)
+x[479] = 1                                       
+x[N + 479 * udp.max_per_orbit] = 1.0
+_, _, mse_fitness = udp.fitness(x, postprocess=True)
+mse_mine = np.mean((spacecraft_signal(479, 1.0) - target) ** 2)
+print("check:", mse_fitness, mse_mine)
+
+
+
+
+phases = np.linspace(0, 2*np.pi, 500, endpoint=False)   # 500 fazat qe munen mu bo
+results = []
+for o in range(udp.num_orbits):                         
+    if o % 100 == 0:
+        print("working on orbit", o, "of", udp.num_orbits)
+    for ph in phases:                                    # itero ne secilen faze
+        s = spacecraft_signal(o, ph)
+        good = np.sum(s * target)                        # kur mbulohen si duhet
+        bad = np.sum(s * (1 - target))                   # kur gabim
+        results.append((good - bad, o, ph))
+
+results.sort(reverse=True)                               # e para o ma e perafterta
+print("top 10 single spacecraft (gain, orbit, phase):")
+for g, o, ph in results[:10]:
+    print(round(g), o, round(ph, 3))
