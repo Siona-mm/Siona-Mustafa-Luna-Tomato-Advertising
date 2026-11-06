@@ -140,3 +140,27 @@ results.sort(reverse=True)                               # e para o ma e perafte
 print("top 10 single spacecraft (gain, orbit, phase):")
 for g, o, ph in results[:10]:
     print(round(g), o, round(ph, 3))
+
+
+
+
+
+# 1) What does the best stamp look like?
+o, ph = 179, 4.386
+period_days = udp.db_dro[o][6] / (2*np.pi) * udp.synodic_period
+s = spacecraft_signal(o, ph)
+on = s > 0.5
+starts = np.where(np.diff(on.astype(int)) == 1)[0] + 1      
+on_black = sum(target[min(k + 5, len(target) - 1)] for k in starts) 
+print("orbit 179 period (days):", period_days)
+print("boxes:", len(starts), "| boxes landing on black:", int(on_black))
+
+
+best_per_orbit = {}
+for g, o, ph in results:                   
+    if o not in best_per_orbit:
+        best_per_orbit[o] = (g, ph)
+top = sorted(best_per_orbit.items(), key=lambda kv: kv[1][0], reverse=True)[:10]
+print("top 10 different orbits (gain, orbit, phase):")
+for o, (g, ph) in top:
+    print(round(g), o, round(ph, 3))
