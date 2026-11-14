@@ -164,3 +164,53 @@ top = sorted(best_per_orbit.items(), key=lambda kv: kv[1][0], reverse=True)[:10]
 print("top 10 different orbits (gain, orbit, phase):")
 for o, (g, ph) in top:
     print(round(g), o, round(ph, 3))
+
+
+
+
+
+
+
+
+# ---- Greedy loop ----
+K = 12000                                   
+cand = results[:K]                          
+cand_orbit = np.array([o for g, o, ph in cand])
+cand_phase = np.array([ph for g, o, ph in cand])
+
+
+S = np.array([(spacecraft_signal(o, ph) > 0.5) for g, o, ph in cand], dtype=np.float32)
+tgt = target.astype(np.float32)
+
+cur = np.zeros_like(tgt)                     
+used = np.zeros(udp.num_orbits, dtype=int)   
+chosen = []                                  
+
+for step in range(100):                      
+    free = 1.0 - cur                        
+    new_black = S @ (tgt * free)
+    new_white = S @ ((1.0 - tgt) * free)   
+    gain = new_black - new_white
+    gain[used[cand_orbit] >= 5] = -1e9      
+    k = int(np.argmax(gain))                 
+    if gain[k] <= 0:
+        print("no candidate helps any more")
+        break
+
+    cur = np.maximum(cur, S[k])             
+    used[cand_orbit[k]] += 1
+    chosen.append((int(cand_orbit[k]), float(cand_phase[k])))
+
+    wrong = float(np.sum(np.abs(cur - tgt)))
+    print(f"step {step+1}: orbit {cand_orbit[k]}, gain {gain[k]:.0f}, wrong {wrong:.0f}, MSE {wrong/len(tgt):.4f}")
+    if wrong <= 125:                       
+        break
+
+
+x = np.zeros(N + N * udp.max_per_orbit)
+count = np.zeros(N, dtype=int)
+for o, ph in chosen:
+    x[N + o * udp.max_per_orbit + count[o]] = ph   
+    x[o] = count[o]                                
+obj, num_selected, mse = udp.fitness(x, postprocess=True)
+print("official score:", num_selected, "spacecraft, MSE", mse, "feasible:", mse <= 0.05)
