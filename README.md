@@ -41,6 +41,7 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 
 <img width="1630" height="817" alt="image" src="https://github.com/user-attachments/assets/27af413e-5b8d-4ba0-b008-230998b07ac4" />
 
+<img width="1630" height="702" alt="image" src="https://github.com/user-attachments/assets/5670deef-6235-416b-ba72-aee5f6f6c981" />
 
 
 ## The target signal
