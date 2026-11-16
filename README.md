@@ -25,7 +25,8 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 - The signal is the sum of all trains, clipped to [0, 1]. All amplitudes are forced to 1, so overlapping boxes add nothing.
 - The score counts spacecraft (the sum of the selection counts), not boxes.
 
-![DRO Orbit and Signal](orbit1_dro.png)
+<img width="1500" height="812" alt="image" src="https://github.com/user-attachments/assets/7c3238c9-47e0-48f7-9fa7-7812a2de05e8" />
+
 
 ## The target signal
 
