@@ -33,6 +33,11 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 
 <img width="1502" height="922" alt="image" src="https://github.com/user-attachments/assets/1822b9be-6940-4c41-b0a1-276b2238bccc" />
 
+##  The orbits in relation to Earth & Moon
+
+<img width="1626" height="812" alt="image" src="https://github.com/user-attachments/assets/004dbbe9-8070-474c-b106-340879cef281" />
+
+
 
 
 ## The target signal
