@@ -1,4 +1,4 @@
-﻿# Luna Tomato Advertising (SpOC 4)
+# Luna Tomato Advertising (SpOC 4)
 
 Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Advertising".
 
@@ -24,6 +24,8 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 - A DRO spacecraft makes one train. A Lyapunov or Axial spacecraft makes two trains but counts as one spacecraft. The centre of the second train depends on `phase + pi`, so the two trains cannot be placed independently.
 - The signal is the sum of all trains, clipped to [0, 1]. All amplitudes are forced to 1, so overlapping boxes add nothing.
 - The score counts spacecraft (the sum of the selection counts), not boxes.
+
+![DRO Orbit and Signal](orbit1_dro.png)
 
 ## The target signal
 
