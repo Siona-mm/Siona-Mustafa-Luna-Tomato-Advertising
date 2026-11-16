@@ -37,6 +37,8 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 
 <img width="1626" height="812" alt="image" src="https://github.com/user-attachments/assets/004dbbe9-8070-474c-b106-340879cef281" />
 
+<img width="1625" height="813" alt="image" src="https://github.com/user-attachments/assets/7d52514c-7656-4dab-b4b5-c636bb087971" />
+
 
 
 
