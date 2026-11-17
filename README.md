@@ -67,20 +67,29 @@ The problem is treated as a covering problem: cover the black samples with as fe
 4. **Prune.** Once feasible, spacecraft are removed one at a time, always the one that increases the error least, while the error stays within 134 wrong samples (the limit is 135).
 5. **Local search.** A 1-for-1 swap replaces a chosen stamp by the best other candidate if that lowers the error, which creates room to prune more. A 2-for-1 swap removes two stamps and adds one if the result is still feasible, which lowers the spacecraft count by one.
 6. **Iterated local search.** A few random stamps are removed, the solution is refilled, pruned and locally searched again, and the new solution is kept if it is better. This repeats until a time limit.
+7. **Simulated annealing (tried, no improvement).** Starting from the best solution, random moves are made: remove a stamp, add a stamp that covers a missing black sample, or swap one stamp for another. A move is accepted if it improves the objective, or with a probability that falls as the temperature decreases. The objective is the spacecraft count plus a penalty for each wrong sample above the limit, and only solutions within the limit count as results. 3 million iterations took about 3 minutes and found nothing below 35.
 
 The final solution is always scored with the official `udp.fitness` before it is saved.
 
 ## Results
 
+Best solution: **35 spacecraft, MSE 0.04945 (feasible)**, checked with the official `udp.fitness`.
+
 | Solution | Spacecraft | MSE | Feasible |
 |---|---|---|---|
 | empty (no spacecraft) | 0 | 0.4649 | no |
 | greedy add / remove / prune | 35 | 0.0494 | yes |
-| after local search | UPDATE | UPDATE | UPDATE |
+| + swap moves and random restarts | 35 | 0.0494 | yes (no improvement) |
+| + simulated annealing (3M iterations) | 35 | 0.0494 | yes (no improvement) |
+| larger candidate set, 5 minutes of search | 38 | 0.0454 | yes (worse) |
+| larger candidate set, 20 minutes of search | 36 | 0.0476 | yes (worse) |
 
 Notes from the experiments:
 - One box fixes about 10 samples, so a single spacecraft barely changes the MSE. The best single stamp (a short-period DRO) covers 22 of its 34 boxes on black runs.
 - The first greedy version, which only added stamps and only used boxes aligned to black slots, got stuck at MSE 0.15 with 44 spacecraft. Allowing every box position inside a run, and allowing stamps to be removed, made the solution feasible.
+- Local search and random restarts lowered the number of wrong samples (134 to about 127) but did not reduce the spacecraft count.
+- The larger candidate set (a box start at every sample, up to 40 white samples per stamp, 483,836 candidates) gave a worse greedy start (43 spacecraft). Local search with random restarts reached 38 after 5 minutes and 36 after 20 minutes, still above 35.
+- Overall, more search did not reduce the count below 35, which suggests 35 is a strong result for this candidate set. No lower bound was computed, so the true minimum is unknown.
 
 ## Running it
 
@@ -93,9 +102,10 @@ python greedy_solver.py
 python show_solution.py
 ```
 
-- The first run builds the candidate stamps (about 2 minutes) and caches them in `candidates_step2_bad20.npz`. Later runs load the cache.
+- The first run builds the candidate stamps (about 2 minutes) and caches them in `candidates_step2_bad20.npz`. Later runs load the cache. The cache file name includes the `STEP` and `MAX_BAD` settings at the top of `greedy_solver.py`, so changing them builds a new cache.
 - The search time is 600 seconds by default. Set the `TIME_LIMIT` environment variable (in seconds) to change it.
 - The best solution is saved in `best_x.npy`. A new run only replaces it if the new solution is better.
+- `python sa_solver.py` runs simulated annealing from the saved solution. It needs the cache file and `best_x.npy` from `greedy_solver.py`.
 - `show_solution.py` loads `best_x.npy`, prints the official score and plots the reconstructed signal against the target.
 
 ## Files
@@ -106,12 +116,14 @@ python show_solution.py
 | `data/spoc4/cmc/` | the three orbit databases |
 | `explore.py` | scratch experiments used to understand the model |
 | `greedy_solver.py` | the solver |
+| `sa_solver.py` | simulated annealing, starting from the saved solution |
 | `show_solution.py` | prints and plots a saved solution |
 | `best_x.npy` | best solution found |
+| `candidates_step2_bad20.npz` | cached candidate stamps (created by `greedy_solver.py`) |
 
 ## Limitations and ideas
 
-- The solver is a heuristic. It gives no proof that the spacecraft count is the minimum.
-- Candidates are built by placing the first train's box. Positions where only the second train of a Lyapunov or Axial spacecraft is aligned are not enumerated, because its position is tied to the phase in a non-obvious way.
-- Trying a box start every sample (`STEP = 1`) and allowing stamps that paint more white (`MAX_BAD`) would enlarge the search.
-- An exact method (integer programming) was not tried.
+- The solver is a heuristic. It gives no proof that the spacecraft count is the minimum, and no lower bound was computed.
+- Candidates are built by placing the first train's box. Positions where only the second train of a Lyapunov or Axial spacecraft is aligned are not enumerated, because its position is tied to the phase in a non-obvious way. This is the most promising way to enlarge the search.
+- A larger candidate set (`STEP = 1`, `MAX_BAD = 40`) was tried and did not beat 35 within 20 minutes.
+- An exact method (integer programming on a reduced candidate set, or large neighborhood search) was not tried. It could also give a lower bound on the number of spacecraft.
