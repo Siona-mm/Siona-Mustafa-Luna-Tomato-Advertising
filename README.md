@@ -1,4 +1,4 @@
-# Luna Tomato Advertising (SpOC 4)
+��# Luna Tomato Advertising (SpOC 4)
 
 Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Advertising".
 
@@ -112,7 +112,7 @@ python show_solution.py
 
 | File | Purpose |
 |---|---|
-| `data/lta_udp.py` | the challenge problem (from ESA) |
+| `data/lta_udp.py` | the challenge problem (from ESA|
 | `data/spoc4/cmc/` | the three orbit databases |
 | `explore.py` | scratch experiments used to understand the model |
 | `greedy_solver.py` | the solver |
