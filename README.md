@@ -1,4 +1,4 @@
-# Luna Tomato Advertising (SpOC 4)
+ÿþ# Luna Tomato Advertising (SpOC 4)
 
 Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Advertising".
 
@@ -93,7 +93,7 @@ python greedy_solver.py
 python show_solution.py
 ```
 
-- The first run builds the candidate stamps (about 2 minutes) and caches them in `candidates_step2_bad20.npz`. Later runs load the cache.
+- The first run builds the candidate stamps (about 2 minutesand caches them in `candidates_step2_bad20.npz`. Later runs load the cache.
 - The search time is 600 seconds by default. Set the `TIME_LIMIT` environment variable (in seconds) to change it.
 - The best solution is saved in `best_x.npy`. A new run only replaces it if the new solution is better.
 - `show_solution.py` loads `best_x.npy`, prints the official score and plots the reconstructed signal against the target.
@@ -102,7 +102,7 @@ python show_solution.py
 
 | File | Purpose |
 |---|---|
-| `data/lta_udp.py` | the challenge problem (from ESA) |
+| `data/lta_udp.py` | the challenge problem (from ESA|
 | `data/spoc4/cmc/` | the three orbit databases |
 | `explore.py` | scratch experiments used to understand the model |
 | `greedy_solver.py` | the solver |
@@ -113,5 +113,5 @@ python show_solution.py
 
 - The solver is a heuristic. It gives no proof that the spacecraft count is the minimum.
 - Candidates are built by placing the first train's box. Positions where only the second train of a Lyapunov or Axial spacecraft is aligned are not enumerated, because its position is tied to the phase in a non-obvious way.
-- Trying a box start every sample (`STEP = 1`) and allowing stamps that paint more white (`MAX_BAD`) would enlarge the search.
-- An exact method (integer programming) was not tried.
+- Trying a box start every sample (`STEP = 1`and allowing stamps that paint more white (`MAX_BAD`would enlarge the search.
+- An exact method (integer programming) was not tried.
