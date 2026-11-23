@@ -14,12 +14,13 @@ U = udp.width
 DT = udp.dt
 SPW = int(round(U / DT))
 DAY_PER_ND = udp.TU / 86400.0
-STEP = 1
-MAX_BAD = 40
+STEP = int(os.environ.get("STEP", 2))
+MAX_BAD = 20
 LIMIT = 134
 TIME_LIMIT = int(os.environ.get("TIME_LIMIT", 600))
 w = 2 * TARGET - 1
-CACHE = f"candidates_step{STEP}_bad{MAX_BAD}.npz"
+ALIGN2 = int(os.environ.get("ALIGN2", 1))
+CACHE = f"candidates_step{STEP}_bad{MAX_BAD}_a{ALIGN2}.npz"
 
 
 def window(centre, f):
@@ -51,21 +52,29 @@ else:
             f1, f2 = udp.frequencies_axial[i], udp.frequencies_axial[udp.num_axial + i]
 
         P1 = 1.0 / f1
-        ph = (2 * np.pi * (1.0 - (centre_nd / P1) % 1.0)) % (2 * np.pi)
-        sig = window((2 * np.pi - ph) / (2 * np.pi) / f1, f1)
-        if f2 is not None:
-            sig = np.clip(sig + window((ph + np.pi) / f2, f2), 0, 1)
-        sig = sig > 0.5
+        ph1 = (2 * np.pi * (1.0 - (centre_nd / P1) % 1.0)) % (2 * np.pi)
+        phase_sets = [ph1]
+        if f2 is not None and ALIGN2:
+            r = (centre_nd * f2) % 1.0
+            ph2 = (r[:, None] + np.arange(3, 10)[None, :] - np.pi).ravel()
+            phase_sets.append(ph2[(ph2 >= 0) & (ph2 < 2 * np.pi)])
+        for ph_all in phase_sets:
+            for a in range(0, len(ph_all), 600):
+                ph = ph_all[a:a + 600]
+                sig = window((2 * np.pi - ph) / (2 * np.pi) / f1, f1)
+                if f2 is not None:
+                    sig = np.clip(sig + window((ph + np.pi) / f2, f2), 0, 1)
+                sig = sig > 0.5
 
-        good = sig @ TARGET
-        bad = sig @ (1 - TARGET)
-        ok = (good - bad > 0) & (bad <= MAX_BAD)
-        for r in np.nonzero(ok)[0]:
-            covered = np.nonzero(sig[r])[0].astype(np.int16)
-            cand_orbit.append(o)
-            cand_phase.append(float(ph[r]))
-            idx_parts.append(covered)
-            lengths.append(len(covered))
+                good = sig @ TARGET
+                bad = sig @ (1 - TARGET)
+                ok = (good - bad > 0) & (bad <= MAX_BAD)
+                for r_ in np.nonzero(ok)[0]:
+                    covered = np.nonzero(sig[r_])[0].astype(np.int16)
+                    cand_orbit.append(o)
+                    cand_phase.append(float(ph[r_]))
+                    idx_parts.append(covered)
+                    lengths.append(len(covered))
 
     cand_orbit = np.array(cand_orbit)
     cand_phase = np.array(cand_phase)
