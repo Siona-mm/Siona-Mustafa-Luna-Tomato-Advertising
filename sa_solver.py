@@ -15,11 +15,14 @@ LAMBDA = float(os.environ.get("LAMBDA", 0.07))
 T_START, T_END = float(os.environ.get("T0", 0.4)), float(os.environ.get("T1", 0.05))
 ITERS = int(os.environ.get("ITERS", 3000000))
 SEED = int(os.environ.get("SEED", 0))
-CACHE = "candidates_step2_bad20.npz"
+CACHE = os.environ.get("CACHE", "candidates_step4_bad20_a1.npz")
+START = os.environ.get("START", "empty")
 w = 2 * TARGET - 1
 
-if not os.path.exists(CACHE) or not os.path.exists("best_x.npy"):
-    sys.exit("Run greedy_solver.py first: it creates " + CACHE + " and best_x.npy")
+if not os.path.exists(CACHE):
+    sys.exit("Cache file not found: " + CACHE + " (run greedy_solver.py first, or set CACHE=...)")
+if START == "saved" and not os.path.exists("best_x.npy"):
+    sys.exit("START=saved needs best_x.npy")
 
 data = np.load(CACHE)
 cand_orbit, cand_phase, idx, offs = data["o"], data["p"], data["i"], data["f"]
@@ -43,11 +46,12 @@ def covering(s):
 
 
 lookup = {(int(o), float(p)): k for k, (o, p) in enumerate(zip(cand_orbit, cand_phase))}
-x0 = np.load("best_x.npy")
 chosen = []
-for o in range(N):
-    for j in range(int(round(x0[o]))):
-        chosen.append(lookup[(o, float(x0[N + o * MAXPER + j]))])
+if START == "saved":
+    x0 = np.load("best_x.npy")
+    for o in range(N):
+        for j in range(int(round(x0[o]))):
+            chosen.append(lookup[(o, float(x0[N + o * MAXPER + j]))])
 
 cnt = np.zeros(NS, dtype=np.int32)
 used = np.zeros(N, dtype=int)
@@ -158,9 +162,12 @@ for k in best_chosen:
 obj, num_selected, mse = udp.fitness(x, postprocess=True)
 print("official score:", num_selected, "spacecraft, MSE", mse, "feasible:", mse <= 0.05)
 
-_, n_old, mse_old = udp.fitness(x0, postprocess=True)
-if mse <= 0.05 and (mse_old > 0.05 or num_selected < n_old):
-    np.save("best_x.npy", x)
-    print("saved best_x.npy")
-else:
-    print("kept the existing best_x.npy:", n_old, "spacecraft")
+np.save(f"sa_result_seed{SEED}.npy", x)
+print("saved", f"sa_result_seed{SEED}.npy")
+if os.path.exists("best_x.npy"):
+    _, n_old, mse_old = udp.fitness(np.load("best_x.npy"), postprocess=True)
+    if mse <= 0.05 and (mse_old > 0.05 or num_selected < n_old):
+        np.save("best_x.npy", x)
+        print("better than best_x.npy: replaced it")
+    else:
+        print("best_x.npy stays:", n_old, "spacecraft")
