@@ -1,10 +1,11 @@
-��# Luna Tomato Advertising (SpOC 4)
+# Luna Tomato Advertising (SpOC 4)
 
 Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Advertising".
 
 ## Solution Result
 
-<img width="1917" height="946" alt="image" src="https://github.com/user-attachments/assets/8d2abedb-0f7d-49c2-a221-5988eee0354f" />
+<img width="1917" height="943" alt="image" src="https://github.com/user-attachments/assets/fb3c7d14-c8ce-40d7-911a-1cc1a9a55a07" />
+
 
 
 ## The problem
