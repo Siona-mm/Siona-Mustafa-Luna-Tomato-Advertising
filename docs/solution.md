@@ -16,8 +16,8 @@ Ja nisim njëherë me Greedy. Nuk është Greedy krejt i thjeshtë, kalon në **
 
 2. **Local Search:**
    Tash pas Greedy-t i hyn **Local Search**, i cili i bën 2 moves:
-   * **2.1. 1-for-1 Swap:** E heq një spacecraft `j` dhe e ndërron me një kandidat `k` që me ulë error-in total.
-   * **2.2. 2-for-1 Swap (Çiftet):** I heq **2 spacecraft-a** (një çift), edhe kqyr për **1 kandidat** që mundet me i zëvendësu.
+   * **1-for-1 Swap:** E heq një spacecraft `j` dhe e ndërron me një kandidat `k` që me ulë error-in total.
+   * **2-for-1 Swap (Çiftet):** I heq **2 spacecraft-a** (një çift), edhe kqyr për **1 kandidat** që mundet me i zëvendësu.
 
 3. **Iterated Local Search ("Prishja" e qëllimshme):**
    * E ruan zgjidhjen më të mirë (`best`), që realisht është *biggest weapon* që e kam.
@@ -35,7 +35,7 @@ Ky ia nis prej cache-s (ose rezultatit të ruajtur prej Greedy-t), niset prej `b
    Tash ky ka me bë 3 milionë iterime. S'mundet në secilin iterim me kontrollu secilin spacecraft me kqyr cili është në atë time step. Tash shkon e kqyr p.sh. në `time step 5` cilt spacecraft-a janë dhe e merr **njërin rastësisht**, që ia ul kohën në **$O(1)$**.
 
 2. **Soft-Constraint Energy Function:**
-   Në vend se me thënë *"ky po i ka më shumë gabime se 134, s'bën"*, ky funksionon me një **penalty-based objective** (`Energy`). Secilit error mbi 134 ia shton `0.07` energjisë (`nr_spacecrafts + 0.07 * gabimet_mbi_134`). Kjo i lejon me heq një satelit (`-1.0`) edhe nëse gabimet rriten pak (p.sh. `+10` gabime = `+0.7`), duke e lejuar me kalu përkohësisht mbi 134 gabime për me i rregullu më vonë.
+   Në vend se me thënë *"ky po i ka më shumë gabime se 134, s'bon"*, ky funksionon me një **penalty-based objective** (`Energy`). Secilit error mbi 134 ia shton `0.07` energjisë (`nr_spacecrafts + 0.07 * gabimet_mbi_134`). Kjo i lejon me heq një satelit (`-1.0`) edhe nëse gabimet rriten pak (p.sh. `+10` gabime = `+0.7`), duke e lejuar me kalu përkohësisht mbi 134 gabime për me i rregullu më vonë.
 
 3. **Updates Incrementally & Instant Undos:**
    * Kqyr çka ka ndryshu: p.sh. në një time step i kam 2 satelitë; nëse hiqet njëri dmth një mbetet — s'ka gajle, vazhdo; ama nëse s'ka asnjë, ia bën update total error-it.
