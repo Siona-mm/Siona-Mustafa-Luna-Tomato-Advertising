@@ -4,7 +4,8 @@ Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Adverti
 
 ## Solution Result
 
-<img width="1917" height="943" alt="image" src="https://github.com/user-attachments/assets/fb3c7d14-c8ce-40d7-911a-1cc1a9a55a07" />
+<img width="1917" height="938" alt="image" src="https://github.com/user-attachments/assets/03426cf2-f87f-4d1f-9adb-ca3f1557a0f1" />
+
 
 
 
