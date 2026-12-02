@@ -14,6 +14,7 @@ LIMIT = 134
 LAMBDA = float(os.environ.get("LAMBDA", 0.07))
 T_START, T_END = float(os.environ.get("T0", 0.4)), float(os.environ.get("T1", 0.05))
 ITERS = int(os.environ.get("ITERS", 3000000))
+CHECK = int(os.environ.get("CHECK", 250000))
 SEED = int(os.environ.get("SEED", 0))
 CACHE = os.environ.get("CACHE", "candidates_step4_bad20_a1.npz")
 START = os.environ.get("START", "empty")
@@ -35,6 +36,7 @@ entry_cand = np.repeat(np.arange(C), lengths)
 order = np.argsort(idx, kind="stable")
 inv_cand = entry_cand[order].astype(np.int32)
 inv_start = np.concatenate([[0], np.cumsum(np.bincount(idx, minlength=NS))])
+del entry_cand, order
 
 
 def cover(j):
@@ -87,10 +89,57 @@ def remove(pos):
     return k
 
 
+def removal_delta(pos):
+    c = cover(chosen[pos])
+    return float(np.sum(w[c][cnt[c] == 1]))
+
+
+def repaired_copy():
+    global wrong
+    saved = (cnt.copy(), used.copy(), list(chosen), wrong)
+    result = None
+    for _ in range(60):
+        if wrong <= LIMIT:
+            break
+        v = w * (cnt == 0).astype(np.float32)
+        g = np.add.reduceat(v[idx], offs[:-1])
+        g[used[cand_orbit] >= MAXPER] = -1e9
+        k = int(np.argmax(g))
+        if g[k] <= 0:
+            break
+        add(k)
+    if wrong <= LIMIT:
+        while chosen:
+            deltas = [removal_delta(p) for p in range(len(chosen))]
+            m = int(np.argmin(deltas))
+            if wrong + deltas[m] > LIMIT:
+                break
+            remove(m)
+        result = list(chosen)
+    cnt[:] = saved[0]
+    used[:] = saved[1]
+    chosen[:] = saved[2]
+    wrong = saved[3]
+    return result
+
+
 rng = np.random.default_rng(SEED)
-best_n, best_chosen = (len(chosen), list(chosen)) if wrong <= LIMIT else (10**9, None)
+best_chosen = list(chosen) if wrong <= LIMIT else None
+best_n = len(chosen) if wrong <= LIMIT else 10**9
 t0 = time.time()
 accepted = 0
+
+
+def checkpoint(it, T):
+    global best_n, best_chosen
+    if wrong <= LIMIT:
+        cand = list(chosen)
+    else:
+        cand = repaired_copy()
+    if cand is not None and len(cand) < best_n:
+        best_n, best_chosen = len(cand), cand
+        print(f"iter {it}: {best_n} spacecraft  ({round(time.time() - t0)}s, T={T:.2f})")
+
 
 for it in range(ITERS):
     T = T_START * (T_END / T_START) ** (it / ITERS)
@@ -147,6 +196,10 @@ for it in range(ITERS):
             else:
                 remove(v)
 
+    if it > 0 and it % CHECK == 0:
+        checkpoint(it, T)
+
+checkpoint(ITERS, T_END)
 print("finished", ITERS, "iterations in", round(time.time() - t0), "seconds, accepted", accepted)
 
 if best_chosen is None:
