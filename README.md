@@ -1,13 +1,13 @@
 # Luna Tomato Advertising (SpOC 4)
 
-Greedy and local-search solver for the ESA SpOC 4 challenge "Luna Tomato Advertising".
+Solvers for the ESA SpOC 4 challenge "Luna Tomato Advertising": greedy with local search, simulated annealing and a genetic algorithm, a linear programming lower bound, and a web viewer for the solution.
 
 ## Solution Result
 
 <img width="1917" height="938" alt="image" src="https://github.com/user-attachments/assets/03426cf2-f87f-4d1f-9adb-ca3f1557a0f1" />
 
 
-
+Best solution found: **32 spacecraft, MSE 0.0472 (feasible)**, checked with the official `udp.fitness`. For the candidate set used here, the true minimum lies between **25 and 32** spacecraft, so optimality is not proven.
 
 ## The problem
 
@@ -50,7 +50,7 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 
 - 2710 samples covering 28.07 days (a little longer than one synodic period of 27.85 days).
 - 36 "on" runs: 18 dots (2 units long) and 18 dashes (5 units long), 126 units in total, which is 1260 samples (46.5% of the signal).
-- The target is exactly 0/1 and so is the output, so every wrong sample costs 1. MSE <= 0.05 therefore means **at most 135 wrong samples out of 2710**, about 13 boxes of slack.
+- The target is exactly 0/1 and so is the output, so every wrong sample costs 1. MSE <= 0.05 therefore means **at most 135 wrong samples out of 2710**, about 13 boxes of slack. The code uses 134 as a safe limit.
 
 ## Why it is hard
 
@@ -63,69 +63,133 @@ This comes from reading `lta_udp.py`, not only from the challenge text.
 
 The problem is treated as a covering problem: cover the black samples with as few "stamps" as possible. A stamp is one spacecraft on one orbit at one phase. The signal of a stamp is computed with the UDP's own box function, so it matches `udp.fitness` exactly.
 
-1. **Candidate stamps.** For every orbit, every box position that lies fully inside a black run is tried (a start every 2 samples, 486 positions). For each position the phase that puts the first train's box exactly there is solved for directly, so phases are never searched blindly. A candidate is kept only if it helps when used alone and paints at most 20 white samples. This gives about 250,000 candidates. Each candidate is stored as the list of samples it covers.
-2. **Greedy add.** Repeatedly add the candidate with the best gain, where gain = new black samples covered minus new white samples painted. At most 5 spacecraft per orbit are allowed.
-3. **Remove.** Greedy cannot undo mistakes, so a chosen stamp is removed when the white samples only it paints outnumber the black samples only it covers. Adding and removing alternate until neither improves the error.
-4. **Prune.** Once feasible, spacecraft are removed one at a time, always the one that increases the error least, while the error stays within 134 wrong samples (the limit is 135).
-5. **Local search.** A 1-for-1 swap replaces a chosen stamp by the best other candidate if that lowers the error, which creates room to prune more. A 2-for-1 swap removes two stamps and adds one if the result is still feasible, which lowers the spacecraft count by one.
-6. **Iterated local search.** A few random stamps are removed, the solution is refilled, pruned and locally searched again, and the new solution is kept if it is better. This repeats until a time limit.
-7. **Simulated annealing (tried, no improvement).** Starting from the best solution, random moves are made: remove a stamp, add a stamp that covers a missing black sample, or swap one stamp for another. A move is accepted if it improves the objective, or with a probability that falls as the temperature decreases. The objective is the spacecraft count plus a penalty for each wrong sample above the limit, and only solutions within the limit count as results. 3 million iterations took about 3 minutes and found nothing below 35.
+### Candidate stamps
 
-The final solution is always scored with the official `udp.fitness` before it is saved.
+For every orbit, every box position that lies fully inside a black run is tried (a start every 4 samples, 241 positions). For each position the phase that puts a box exactly there is solved for directly, so phases are never searched blindly:
+
+- for every orbit, the phase that aligns the **first train**;
+- for Lyapunov and Axial orbits, also the phases that align the **second train** (several phases per position, because the second train's position wraps around as the phase changes).
+
+A candidate is kept only if it helps when used alone (more black than white samples covered) and paints at most 20 white samples. This gives **670,880 candidates**, built in about 6 minutes. Each candidate is stored as the list of samples it covers, and all algorithms below work on this set.
+
+### 1. Greedy + pruning + local search
+
+1. **Greedy add.** Repeatedly add the candidate with the best gain, where gain = new black samples covered minus new white samples painted. At most 5 spacecraft per orbit are allowed.
+2. **Remove.** Greedy cannot undo mistakes, so a chosen stamp is removed when the white samples only it paints outnumber the black samples only it covers. Adding and removing alternate until neither improves the error.
+3. **Prune.** Once feasible, spacecraft are removed one at a time, always the one that increases the error least, while the error stays within 134 wrong samples.
+4. **Local search.** A 1-for-1 swap replaces a chosen stamp by the best other candidate if that lowers the error, which creates room to prune more. A 2-for-1 swap removes two stamps and adds one if the result is still feasible, which lowers the spacecraft count by one.
+5. **Iterated local search.** A few random stamps (2 to 5) are removed from the best solution, the solution is refilled, pruned and locally searched again, and the new solution is kept if it is better. This repeats until a time limit.
+
+### 2. Simulated annealing
+
+Starts from an empty solution (it can also start from the saved one) and runs 3 to 20 million iterations.
+
+- **Reverse lookup.** An index built once maps every sample to the candidates that cover it, so a move can pick a random candidate for a missing black sample in constant time.
+- **Soft-constraint energy.** `energy = spacecraft + 0.07 * (wrong samples above 134)`. Removing a spacecraft (-1) is allowed even if it adds a few errors, so the search can pass through slightly infeasible states.
+- **Incremental updates and instant undo.** Only the samples a move touches are updated. Removing uses swap-and-pop (constant time), and a rejected move is undone immediately.
+- **Three moves per iteration:** remove (30%), targeted add (30%), targeted 1-for-1 swap (40%).
+- **Geometric cooling** from T = 0.4 to T = 0.05. A move that is better or equal is accepted; a worse move is accepted with probability exp(-increase / T).
+- **Repair checkpoints.** Because the constraint is soft, a run can end slightly over the limit and never visit a feasible state. Every 250,000 iterations (and at the end), a copy of the current state is repaired by adding the best-gain stamps until it is feasible and then pruned. The best feasible result is kept; the search itself is not disturbed. Without repair, 2 of 3 seeds at 3 million iterations and 1 of 3 at 10 million produced no feasible solution. With repair, all 3 of 3 seeds at 3 million iterations did.
+
+### 3. Genetic algorithm (comparison)
+
+- Starts from 40 random solutions (no greedy), each built by repeatedly adding a good stamp for a missing black sample, then pruning.
+- **Crossover** merges the stamps of two parents (tournament of 3) and prunes the union. **Mutation** removes 1 to 4 random stamps and repairs. Every child gets a swap-based local improvement.
+- Duplicates are removed, the best 40 survive, and the population is refreshed after 120 generations without progress.
+
+### 4. Linear programming lower bound
+
+A relaxed version of the problem, where a spacecraft can be used fractionally, gives a lower bound on the number of spacecraft.
+
+- **Variables:** a value from 0 to 1 for every candidate (how much of it is used) and for every black sample (whether it is covered).
+- **Objective:** minimize the sum of the candidate values.
+- **Constraints:** a sample counts as covered only up to the total value of the candidates covering it; at least (black samples - 135) are covered; per orbit, the sum of values is at most 5.
+- Solved with HiGHS through `scipy`.
+
+The bound ignores white errors, so it is an easier problem than the real one and is probably not tight. It also holds only for the candidate set, not for stamps outside it.
+
+The final solution of every algorithm is scored with the official `udp.fitness` before it is saved.
 
 ## Results
-
-Best solution: **35 spacecraft, MSE 0.04945 (feasible)**, checked with the official `udp.fitness`.
 
 | Solution | Spacecraft | MSE | Feasible |
 |---|---|---|---|
 | empty (no spacecraft) | 0 | 0.4649 | no |
-| greedy add / remove / prune | 35 | 0.0494 | yes |
-| + swap moves and random restarts | 35 | 0.0494 | yes (no improvement) |
-| + simulated annealing (3M iterations) | 35 | 0.0494 | yes (no improvement) |
-| larger candidate set, 5 minutes of search | 38 | 0.0454 | yes (worse) |
-| larger candidate set, 20 minutes of search | 36 | 0.0476 | yes (worse) |
+| greedy + pruning (first candidate set, first train only) | 35 | 0.0494 | yes |
+| greedy + pruning (final candidate set) | 34 | 0.0469 | yes |
+| + local search and random restarts (15 min) | 34 | 0.0469 | yes (error lowered, count not) |
+| genetic algorithm, 10 min (seeds 0 / 1) | 34 / 35 | 0.0476 / 0.0461 | yes |
+| simulated annealing, no repair, 3M iterations (seeds 0 / 1 / 2) | 33 / none / none | 0.0494 | seeds 1, 2: no feasible solution |
+| simulated annealing, no repair, 10M iterations (seeds 0 / 1 / 2) | 32 / 33 / none | 0.0494 | seed 2: no feasible solution |
+| simulated annealing + repair, 3M iterations (seeds 0 / 1 / 2) | 33 / 33 / 34 | 0.0494 / 0.0483 / 0.0491 | yes |
+| **simulated annealing + repair, 20M iterations (seed 3)** | **32** | **0.0472** | **yes** |
+| LP lower bound (final candidate set) | at least 25 | | |
 
 Notes from the experiments:
-- One box fixes about 10 samples, so a single spacecraft barely changes the MSE. The best single stamp (a short-period DRO) covers 22 of its 34 boxes on black runs.
+- One box fixes about 10 samples, so a single spacecraft barely changes the MSE.
 - The first greedy version, which only added stamps and only used boxes aligned to black slots, got stuck at MSE 0.15 with 44 spacecraft. Allowing every box position inside a run, and allowing stamps to be removed, made the solution feasible.
 - Local search and random restarts lowered the number of wrong samples (134 to about 127) but did not reduce the spacecraft count.
-- The larger candidate set (a box start at every sample, up to 40 white samples per stamp, 483,836 candidates) gave a worse greedy start (43 spacecraft). Local search with random restarts reached 38 after 5 minutes and 36 after 20 minutes, still above 35.
-- Overall, more search did not reduce the count below 35, which suggests 35 is a strong result for this candidate set. No lower bound was computed, so the true minimum is unknown.
+- A larger candidate set (a box start at every sample, up to 40 white samples per stamp, 483,836 candidates, first train only) gave a worse greedy start (43 spacecraft). Local search reached 38 after 5 minutes and 36 after 20 minutes.
+- Adding the second-train alignment (and a start every 4 samples) improved the greedy result from 35 to 34. The two changes were made together, so their effects are not separated.
+- Simulated annealing from an empty solution gave the best results (32), but without the repair step it was not reliable. The genetic algorithm matched greedy but did not beat it.
+- The LP bound was 24.69 on the first candidate set (248,127 stamps) and **24.93 on the final one (670,880 stamps)**, so at least 25 spacecraft are needed for the candidate set. The minimum therefore lies between 25 and 32.
 
 ## Running it
 
-Environment: Python with `numpy`, `heyoka` and `matplotlib` (conda environment `luna`).
+Environment: Python with `numpy`, `heyoka` and `matplotlib` (conda environment `luna`), plus `scipy` for the lower bound. Commands are run in the Miniforge Prompt with the environment active.
 
 ```
 cd Siona-Mustafa-Luna-Tomato-Advertising
 conda activate luna
+set STEP=4
 python greedy_solver.py
+python sa_solver.py
 python show_solution.py
 ```
 
-- The first run builds the candidate stamps (about 2 minutes) and caches them in `candidates_step2_bad20.npz`. Later runs load the cache. The cache file name includes the `STEP` and `MAX_BAD` settings at the top of `greedy_solver.py`, so changing them builds a new cache.
-- The search time is 600 seconds by default. Set the `TIME_LIMIT` environment variable (in seconds) to change it.
-- The best solution is saved in `best_x.npy`. A new run only replaces it if the new solution is better.
-- `python sa_solver.py` runs simulated annealing from the saved solution. It needs the cache file and `best_x.npy` from `greedy_solver.py`.
+- `greedy_solver.py` builds the candidate stamps (about 6 minutes at `STEP=4`) and caches them in `candidates_step4_bad20_a1.npz`. Later runs load the cache. The cache name includes the `STEP` and `ALIGN2` settings, so changing them builds a new cache. Then it runs greedy, local search and random restarts. `TIME_LIMIT` (seconds, default 600) sets the search time.
+- `python sa_solver.py` runs simulated annealing with repair from an empty solution and saves `sa_result_seed<SEED>.npy`. `ITERS`, `SEED`, `CHECK`, `START` and `CACHE` can be set as environment variables. Starting at `START=saved` uses `best_x.npy` instead.
+- `python ga_solver.py` runs the genetic algorithm and saves `ga_result_seed<SEED>.npy`. `TIME_LIMIT`, `POP` and `SEED` can be set.
+- `python lp_bound.py candidates_step4_bad20_a1.npz` computes the lower bound (about 8 minutes, several GB of memory).
+- The best solution is saved in `best_x.npy`. Every solver replaces it only if its solution is feasible and uses fewer spacecraft.
 - `show_solution.py` loads `best_x.npy`, prints the official score and plots the reconstructed signal against the target.
+
+## Web viewer
+
+A static viewer (React + TypeScript) shows the saved solution: the target against the reconstructed signal, the list of spacecraft, a phase and period plot, and the error budget. Spacecraft can be removed or added back, and the error is recomputed in the browser. It does not run the solver.
+
+```
+python export_solution.py        (from the project root, creates web/public/solution.json)
+cd web
+npm install
+npm run dev                      (local, usually http://localhost:5173)
+npm run build                    (writes the site into ../docs for GitHub Pages)
+```
+
+Opening `docs/index.html` directly from disk does not work, because browsers block module scripts from local files. Use `npm run dev`, or enable GitHub Pages for the `/docs` folder.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `data/lta_udp.py` | the challenge problem (from ESA|
+| `data/lta_udp.py` | the challenge problem (from ESA) |
 | `data/spoc4/cmc/` | the three orbit databases |
 | `explore.py` | scratch experiments used to understand the model |
-| `greedy_solver.py` | the solver |
-| `sa_solver.py` | simulated annealing, starting from the saved solution |
+| `greedy_solver.py` | builds the candidates; greedy, local search and random restarts |
+| `sa_solver.py` | simulated annealing with repair |
+| `ga_solver.py` | genetic algorithm |
+| `lp_bound.py` | linear programming lower bound (needs `scipy`) |
 | `show_solution.py` | prints and plots a saved solution |
+| `export_solution.py` | exports the saved solution to JSON for the web viewer |
+| `web/` | React + TypeScript viewer (source) |
+| `docs/` | built viewer for GitHub Pages |
 | `best_x.npy` | best solution found |
-| `candidates_step2_bad20.npz` | cached candidate stamps (created by `greedy_solver.py`) |
+| `sa_result_seed*.npy`, `ga_result_seed*.npy` | solutions from individual runs |
+| `candidates_*.npz` | cached candidate stamps (created by `greedy_solver.py`, not committed) |
 
 ## Limitations and ideas
 
-- The solver is a heuristic. It gives no proof that the spacecraft count is the minimum, and no lower bound was computed.
-- Candidates are built by placing the first train's box. Positions where only the second train of a Lyapunov or Axial spacecraft is aligned are not enumerated, because its position is tied to the phase in a non-obvious way. This is the most promising way to enlarge the search.
-- A larger candidate set (`STEP = 1`, `MAX_BAD = 40`) was tried and did not beat 35 within 20 minutes.
-- An exact method (integer programming on a reduced candidate set, or large neighborhood search) was not tried. It could also give a lower bound on the number of spacecraft.
+- The solver is a heuristic. The linear programming bound (25) leaves a gap to the best solution found (32), so optimality is not proven. The bound ignores white errors and applies only to the candidate stamps.
+- Annealing found the best solutions but its result varies from run to run (32 to 34 with repair). Only a few seeds were run.
+- The first candidate set and the final one differ in more than one way, so their effects on the result are not separated.
+- A tighter bound or a better solution could come from including the white-error constraints in the linear program, or from large neighborhood search with an exact solver. In a quick test on a smaller stand-in problem, the white-error version did not finish in a few minutes and the full integer program did not improve the bound, so both were left out.
