@@ -134,6 +134,60 @@ Notes from the experiments:
 - Simulated annealing from an empty solution gave the best results (32), but without the repair step it was not reliable. The genetic algorithm matched greedy but did not beat it.
 - The LP bound was 24.69 on the first candidate set (248,127 stamps) and **24.93 on the final one (670,880 stamps)**, so at least 25 spacecraft are needed for the candidate set. The minimum therefore lies between 25 and 32.
 
+## Complexity
+
+**Symbols.**
+
+| Symbol | Meaning | Value in this project |
+|---|---|---|
+| o | orbits | 779 |
+| p | box positions per orbit | 241 |
+| m | time samples | 2,710 |
+| n | candidate stamps | 670,880 |
+| L | average samples covered by one candidate | 29.05 |
+| k | spacecraft in a solution | 32 to 50 |
+| I | annealing iterations | 3 million to 20 million |
+| g, q | genetic algorithm generations, population size | about 2,500, 40 |
+
+The candidate index stores n · L = 19,486,043 entries. L is small and does not grow with the problem, so n · L = O(n).
+
+**Standard Big O.**
+
+| Part | Time | Space |
+|---|---|---|
+| Candidate generation | O(o · p · m) | O(n · L) |
+| Reverse index (sample → candidates) | O(n · L · log(n · L)) | O(n · L) |
+| Greedy add / remove | O(k · n · L) = O(k · n) | O(n · L) |
+| Pruning | O(k² · L) | O(m + o) |
+| Local search, one pass (1-for-1 and 2-for-1 swaps) | O(k² · n · L) = O(k² · n) | O(n · L) |
+| Iterated local search, one round | O(k² · n · L) = O(k² · n) | O(n · L) |
+| Simulated annealing, per iteration | O(m) worst case (O(L) for remove and swap moves) | O(n · L + m + o) |
+| Simulated annealing, total | O(I · m) | O(n · L + m + o) |
+| Genetic algorithm, per child | O(k² · L + k · m + o) | O(n · L + q · (m + o)) |
+| Genetic algorithm, total | O(g · q · (k² · L + k · m + o)) | O(n · L + q · (m + o)) |
+| LP lower bound | polynomial (interior point) | O(n · L) |
+| One `udp.fitness` call | O(m · o) | O(m · o) |
+
+**How these were derived.**
+- **Candidate generation:** for each orbit and each of p positions, the signal of one spacecraft is built over m samples. Lyapunov and Axial orbits try about 7 phases per position, which only changes the constant.
+- **Greedy:** every step computes the gain of all candidates, a gather and sum over all n · L index entries. About k steps are needed.
+- **Local search:** the 2-for-1 swap tries every pair of chosen stamps (about k² / 2) and scans all candidates for a replacement. This is the most expensive part of the project.
+- **Annealing:** a remove or swap move only touches the samples of one candidate, so it costs O(L). The targeted add scans the m samples to find an uncovered black sample, so the worst case per iteration is O(m).
+- **`udp.fitness`** builds a 2710 × 6850 matrix on every call. The solvers update the error incrementally at O(L) per move and call it only once at the end.
+
+**Measured and estimated values.**
+- Candidate generation evaluates about 1.08 million phases and keeps 670,880 (62%); it takes about 6 minutes.
+- One greedy step touches about 2 × 10⁷ index entries, and one all-pairs local-search pass is about 561 pairs × 2 × 10⁷ ≈ 1.1 × 10¹⁰ operations.
+- Annealing took 1,114 seconds for 20 million iterations, about 56 microseconds per iteration.
+- The LP has 672,140 variables and 2,040 rows and was solved by HiGHS in about 8 minutes.
+- The candidate index takes about 39 MB as stored and about 0.5 GB while it is built.
+- These figures are derived from the code and from the timings reported above, not from a profiler.
+
+**What this means.**
+- All algorithms run in polynomial time and give no optimality guarantee. The LP relaxation gives a lower bound only.
+- Given the candidate list, choosing the fewest stamps that cover enough black samples is a partial set cover with penalties and orbit limits, a problem type that is NP-hard in general. It was not proven here that this exact problem is NP-hard.
+- In annealing, keeping a set of uncovered black samples up to date would make every move O(L) instead of O(m). This was not implemented.
+
 ## Running it
 
 Environment: Python with `numpy`, `heyoka` and `matplotlib` (conda environment `luna`), plus `scipy` for the lower bound. Commands are run in the Miniforge Prompt with the environment active.
